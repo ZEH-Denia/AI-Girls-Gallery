@@ -1,0 +1,120 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src 'self' file: blob:; style-src 'unsafe-inline'; script-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>AI娘涩图库</title>
+<style>
+*{box-sizing:border-box}
+:root{--ink:#241c2d;--berry:#9b2253;--line:#dfd7d6;--paper:#fcf9f5}
+body{margin:0 auto;max-width:1340px;padding:0 4vw 60px;background:var(--paper);color:var(--ink);font:16px/1.6 system-ui,sans-serif}
+header,.tools,.legend,.row{display:flex;gap:12px;align-items:center;flex-wrap:wrap}
+header .tools{width:min(100%,500px)}header,.legend{justify-content:space-between}
+header{padding:22px 0 14px;border-bottom:2px solid}
+h1{font:900 clamp(30px,5vw,58px)/1.2 'Songti SC',serif;letter-spacing:-.04em;margin:12px 0}
+small,.stamp,.no,time{font:13px/1.5 ui-monospace,monospace}
+.stamp{color:var(--berry);letter-spacing:.1em;font-weight:bold}
+input,button,select{font:inherit;color:inherit;border:1px solid #afa0a5;background:transparent;padding:7px 12px;border-radius:6px;max-width:100%}
+button,select{cursor:pointer}
+button:hover,a:hover{color:var(--berry);text-decoration:underline}
+:focus-visible{outline:3px solid #14629d;outline-offset:3px}
+input[type=search]{width:min(235px,100%);background:white}
+nav{display:flex;gap:6px;flex-wrap:wrap;padding:20px 0}
+nav button{padding:5px 10px;font-size:14px;border-color:var(--line)}
+button[aria-pressed=true]{background:var(--ink);color:white}
+.legend{margin-bottom:10px;font-size:14px;color:#695965}
+#list{border-top:1px solid var(--ink)}
+.row{display:grid;grid-template-columns:44px 2fr 1.55fr 1.4fr 100px 70px;border-bottom:1px solid var(--line);padding:15px 0}
+.row:hover{background:#f8efed}
+.no{color:#866c78}
+a{color:var(--berry);text-decoration:none;font-weight:600}
+.author,.tags{font-size:14px;overflow-wrap:anywhere}
+.tags{color:#715265}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,232px),1fr));gap:26px 18px;padding-top:22px}
+.grid .row{display:flex;flex-direction:column;gap:2px;align-items:start;padding:0 0 12px;align-self:start}
+.grid .no,.grid time{display:none}
+.thumb{width:100%;padding:0;overflow:hidden;background:#efe9e4;border:0;margin-bottom:8px;aspect-ratio:4/5}
+.thumb img{width:100%;height:100%;display:block;object-fit:contain}
+dialog{color:white;background:#171419;max-width:96vw;padding:10px;border:none;border-radius:10px}
+dialog::backdrop{background:#08050bef}
+dialog img{display:block;max-width:90vw;max-height:78vh;margin:auto}
+dialog .tools{justify-content:center;margin-top:10px}
+@media(max-width:850px){.row{grid-template-columns:1fr auto;gap:4px 10px}.row .no{display:none}.tags,.row a{text-align:right}.row a{grid-column:2;grid-row:2}.tools{gap:8px}input[type=search]{width:100%}.author{font-size:13px}}
+</style>
+<header>
+<div><div class="stamp">AI GIRLS　/　ILLUSTRATION ARCHIVE</div><h1>AI娘涩图库</h1><small id="summary"></small></div>
+<div class="tools">
+<input type="search" id="q" placeholder="搜索作品、角色或 @账号" aria-label="搜索作品、角色或账号">
+<select id="order" aria-label="排序"><option>最新发布</option><option>最早发布</option></select>
+<button id="pick">载入本地图片</button><input id="files" type="file" multiple accept="image/jpeg,image/png,image/webp" hidden>
+</div>
+</header>
+<nav aria-label="角色筛选"></nav>
+<div class="legend"><span id="status" role="status"></span><span id="hint">含成人向插画链接 · 可载入以媒体编号命名的图片</span></div>
+<main id="list"></main>
+<dialog aria-label="查看插画"><img alt=""><div class="tools"><button id="prev">上一张</button><span id="caption"></span><button id="next">下一张</button><button id="closeBtn">关闭</button></div></dialog>
+<script>
+const rows=/*DATA*/[], bundled=false;
+const get=s=>document.querySelector(s), list=get('#list'), q=get('#q'), files=get('#files'), box=get('dialog');
+const add=(p,tag,cls,txt)=>{const el=document.createElement(tag);el.className=cls;el.textContent=txt;p.append(el);return el};
+if(bundled)get('#hint').textContent='点击图片放大 · 使用左右方向键翻页';
+const counts=new Map(), pictures=new Map();
+let tag='', shown=[],current=0;
+for(const r of rows){
+  for(const name of r.characters) counts.set(name,(counts.get(name)||0)+1);
+  if(bundled) pictures.set(r.id,'images/'+r.id+'.jpg');
+}
+get('#summary').textContent=rows.length+' 条收录　/　'+counts.size+' 个角色　/　'+new Set(rows.map(r=>r.source)).size+' 条原帖';
+for(const [name,n] of [['',rows.length],...[...counts].sort((a,b)=>b[1]-a[1])]){
+  const b=add(get('nav'),'button','',(name||'全部')+'  '+n);
+  b.dataset.name=name;b.onclick=()=>{tag=name;render()};
+}
+function preview(i){
+  current=(i+shown.length)%shown.length;
+  const r=shown[current],img=get('dialog img');
+  img.alt=r.title;img.src=pictures.get(r.id);
+  get('#caption').textContent=r.title+' · '+r.author;
+  if(!box.open)box.showModal();
+}
+function render(){
+  const query=q.value.trim().toLowerCase();
+  const data=rows.filter(r=>(!tag||r.characters.includes(tag))&&[r.title,r.id,r.author,...r.characters].join(' ').toLowerCase().includes(query));
+  if(get('#order').selectedIndex)data.reverse();
+  document.querySelectorAll('nav button').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.name===tag)));
+  shown=data.filter(r=>pictures.has(r.id));
+  get('#status').textContent=(tag||'全部作品')+'　'+data.length+' 张'+(pictures.size?' · 已载入 '+shown.length+' 张':'');
+  list.className=shown.length?'grid':'';
+  list.replaceChildren();
+  if(!data.length)add(list,'p','','没有匹配的作品。请尝试其他关键词或选择全部角色。');
+  data.forEach((r,i)=>{
+    const item=add(list,'article','row','');
+    add(item,'span','no',String(i+1).padStart(3,'0'));
+    if(pictures.has(r.id)){
+      const b=add(item,'button','thumb','');b.onclick=()=>preview(shown.indexOf(r));
+      const img=add(b,'img','','');img.alt=r.title;img.loading='lazy';img.src=pictures.get(r.id);
+      img.onerror=()=>{b.textContent='图片无法读取';b.disabled=true};
+    }else if(shown.length)add(item,'span','thumb','未载入本地图');
+    add(item,'strong','',r.title);add(item,'span','tags',r.characters.join(' / '));
+    add(item,'span','author',r.author);
+    const time=add(item,'time','',new Date(Date.parse(r.published)+28800000).toISOString().slice(0,10));time.dateTime=r.published;
+    const a=add(item,'a','','原帖 ↗');a.href=r.source;a.target='_blank';a.rel='noreferrer noopener';a.setAttribute('aria-label',r.title+' 的原帖');
+  });
+}
+get('#pick').onclick=()=>files.click();
+files.onchange=()=>{
+  let n=0;
+  for(const f of files.files){
+    const id=f.name.replace(/\.(jpe?g|webp|png)$/i,'');
+    if(!rows.some(r=>r.id===id))continue;
+    if(pictures.get(id)?.startsWith('blob:')) URL.revokeObjectURL(pictures.get(id));
+    pictures.set(id,URL.createObjectURL(f));n++;
+  }
+  get('#hint').textContent='本次匹配 '+n+' / '+files.files.length+' 个文件 · 仅在本地读取';files.value='';render();
+};
+q.oninput=render;get('#order').onchange=render;
+get('#prev').onclick=()=>preview(current-1);get('#next').onclick=()=>preview(current+1);get('#closeBtn').onclick=()=>box.close();
+box.onkeydown=e=>{if(e.key==='ArrowLeft')preview(current-1);if(e.key==='ArrowRight')preview(current+1)};
+render();
+</script>
+</html>

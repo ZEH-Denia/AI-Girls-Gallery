@@ -1,0 +1,13 @@
+.*
+!.gitignore
+__pycache__/
+local/
+images/
+*.jpg
+*.jpeg
+*.png
+*.webp
+*.gif
+*.avif
+*.zip
+*.log
