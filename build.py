@@ -1,4 +1,4 @@
-"""Rebuild the offline gallery and the GitHub directory with Python 3.9+."""
+"""Rebuild the offline gallery, catalog, and README stats with Python 3.9+."""
 from collections import Counter
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
@@ -29,6 +29,28 @@ def validate(items):
             raise ValueError(f"Invalid text for {key}")
 
 
+def sync_readme(items, n_chars):
+    dates = [
+        datetime.strptime(row['published'], '%Y-%m-%dT%H:%M:%S%z').astimezone(CST).date()
+        for row in items
+    ]
+    day = max([datetime.now(CST).date(), *dates])
+    n_records = len(items)
+    n_authors = len({row['author'] for row in items})
+    n_posts = len({row['source'] for row in items})
+    line = (
+        f'截至 {day.year} 年 {day.month} 月 {day.day} 日，收录 **{n_records} 条记录**，'
+        f'涵盖 {n_chars} 个角色标签、{n_authors} 个发布账号和 {n_posts} 条 X 原帖。'
+    )
+    path = ROOT / 'README.md'
+    text = path.read_text(encoding='utf-8')
+    updated, found = re.subn(r'^截至 .*$', line, text, count=1, flags=re.M)
+    if found != 1:
+        raise ValueError('README stats line not found')
+    path.write_text(updated, encoding='utf-8')
+    return n_records, n_authors, n_posts
+
+
 def build():
     items = json.loads((ROOT / 'data/gallery.json').read_text(encoding='utf-8'))
     validate(items)
@@ -50,7 +72,8 @@ def build():
     payload = json.dumps(items, ensure_ascii=False, separators=(',', ':')).replace('<', r'\u003c')
     html = template.replace('/*DATA*/[]', payload)
     (ROOT / 'index.html').write_text(html, encoding='utf-8')
-    print(len(items), 'images,', len(counts), 'characters,', len(set(r['source'] for r in items)), 'posts')
+    n_records, n_authors, n_posts = sync_readme(items, len(counts))
+    print(n_records, 'records,', len(counts), 'characters,', n_authors, 'authors,', n_posts, 'posts')
 
 
 if __name__ == '__main__':
